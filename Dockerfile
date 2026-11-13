@@ -3,7 +3,7 @@
 # Build stage: compiles the release binary. assets/ is embedded into the
 # binary at compile time via include_bytes! (see src/assets_route.rs), so it
 # is needed here but is NOT copied into the runtime stage below.
-FROM rust:1-slim-bookworm AS builder
+FROM rust:1.100.0-slim-bookworm AS builder
 WORKDIR /build
 
 # Cache dependency compilation separately from application source: build a
