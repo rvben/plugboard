@@ -4,7 +4,7 @@
 # binary at compile time via include_bytes! (see src/assets_route.rs), so it
 # is needed here but is NOT copied into the runtime stage below.
 # upd: github-releases rust-lang/rust
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.100.1
 FROM rust:${RUST_VERSION}-slim-bookworm AS builder
 WORKDIR /build
 
