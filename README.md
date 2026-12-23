@@ -48,7 +48,7 @@ wall-mounted tablet instead of a terminal.
 - **Per-device detail**: relays, energy (power, voltage, current, today's/total
   kWh), firmware version, and network info.
 - **Per-device admin panel**: console commands, config get/set, firmware
-  check/update, and a config backup download, reusing the same shared,
+  check/update (plus a custom OTA URL on Tasmota), and a config backup download, reusing the same shared,
   vendor-aware destructive-command guardrails as the CLIs
   (`switchkit::guardrail`), so a destructive or unclassifiable command always
   requires an explicit confirmation before it reaches the device, regardless

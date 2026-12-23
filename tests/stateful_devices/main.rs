@@ -67,6 +67,12 @@ impl App {
     }
 
     async fn post(&self, uri: &str, fields: &[(&str, &str)]) -> String {
+        let (status, body) = self.send(uri, fields).await;
+        assert_eq!(status, StatusCode::OK, "POST {uri}: {body}");
+        body
+    }
+
+    async fn send(&self, uri: &str, fields: &[(&str, &str)]) -> (StatusCode, String) {
         let body = fields
             .iter()
             .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
@@ -82,9 +88,18 @@ impl App {
         let response = self.router.clone().oneshot(request).await.unwrap();
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
-        let body = String::from_utf8_lossy(&body).into_owned();
-        assert_eq!(status, StatusCode::OK, "POST {uri}: {body}");
-        body
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    async fn get(&self, uri: &str) -> String {
+        let request = Request::get(uri)
+            .header(header::COOKIE, &self.cookie)
+            .body(Body::empty())
+            .unwrap();
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "GET {uri}");
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        String::from_utf8_lossy(&body).into_owned()
     }
 
     /// Posts a form, then submits the confirmation dialog it answers with,
@@ -415,4 +430,40 @@ async fn bulk_power_reports_devices_where_only_some_relays_switched() {
         ),
         "{toast}"
     );
+}
+
+#[tokio::test]
+async fn a_shelly_is_not_offered_and_does_not_accept_a_firmware_url() {
+    const CUSTOM: &str = "http://images.example.com/custom.zip";
+    let shelly = Fake::shelly(&[true]).await;
+    shelly.record().stable = Some("1.5.1".into());
+    let tasmota = Fake::tasmota(&[true]).await;
+    let app = App::start(
+        "shelly-url",
+        config(vec![
+            device("Relay", &shelly, Vendor::Shelly),
+            device("Plug", &tasmota, Vendor::Tasmota),
+        ]),
+    )
+    .await;
+
+    let page = app
+        .get(&format!("/device/{}", device_id(&shelly.host)))
+        .await;
+    assert!(page.contains("Flash firmware"), "{page}");
+    assert!(!page.contains("OTA URL"), "{page}");
+    let page = app
+        .get(&format!("/device/{}", device_id(&tasmota.host)))
+        .await;
+    assert!(page.contains("Flash a specific OTA URL"), "{page}");
+
+    let uri = format!("/device/{}/firmware/update", device_id(&shelly.host));
+    for fields in [
+        vec![("url", CUSTOM)],
+        vec![("url", CUSTOM), ("confirmed", "true")],
+    ] {
+        let (status, body) = app.send(&uri, &fields).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    }
+    assert_eq!(shelly.record().version, "1.4.4");
 }
