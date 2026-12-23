@@ -25,6 +25,7 @@ fn config_with_device(host: &str) -> Config {
             protected: false,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         ..Config::default()
     }

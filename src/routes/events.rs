@@ -159,6 +159,7 @@ mod tests {
                 protected: false,
                 group: None,
                 vendor: Vendor::Tasmota,
+                custom_ota: None,
             }],
             ..Config::default()
         };
@@ -181,6 +182,7 @@ mod tests {
                 protected: false,
                 group: None,
                 vendor: Vendor::Tasmota,
+                custom_ota: None,
             }],
             ..Config::default()
         };

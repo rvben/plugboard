@@ -162,6 +162,7 @@ fn device(name: &str, fake: &Fake, vendor: Vendor) -> DeviceConfig {
         protected: false,
         group: None,
         vendor,
+        custom_ota: None,
     }
 }
 
@@ -466,4 +467,128 @@ async fn a_shelly_is_not_offered_and_does_not_accept_a_firmware_url() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
     assert_eq!(shelly.record().version, "1.4.4");
+}
+
+const CUSTOM_IMAGE: &str = "http://images.example.com/custom.bin";
+const OTHER_IMAGE: &str = "http://images.example.com/other.bin";
+const OWNER_IMAGE: &str = "http://owner.example.com/tasmota.bin";
+
+/// A Tasmota plug with one image behind each URL.
+async fn tasmota_with_images() -> Fake {
+    let tasmota = Fake::tasmota(&[true]).await;
+    {
+        let mut record = tasmota.record();
+        for (url, version) in [
+            (DEFAULT_OTA, "15.5.0"),
+            (OWNER_IMAGE, "15.4.0"),
+            (CUSTOM_IMAGE, "14.6.0"),
+            (OTHER_IMAGE, "14.7.0"),
+        ] {
+            record.images.insert(url.into(), version.into());
+        }
+    }
+    tasmota
+}
+
+/// Flashes `url` (empty for the device default) and lets the poller see it.
+async fn flash(app: &App, fake: &Fake, url: &str) -> (String, String) {
+    let uri = format!("/device/{}/firmware/update", device_id(&fake.host));
+    app.post_and_confirm(&uri, &[("url", url)]).await;
+    poller::refresh_once(&app.state).await;
+    let record = fake.record();
+    (record.version.clone(), record.ota_url.clone())
+}
+
+fn installed(version: &str, ota_url: &str) -> (String, String) {
+    (version.into(), ota_url.into())
+}
+
+#[tokio::test]
+async fn a_default_update_after_a_custom_flash_returns_to_the_devices_own_url() {
+    let tasmota = tasmota_with_images().await;
+    tasmota.record().ota_url = OWNER_IMAGE.into();
+    let app = App::start(
+        "restore-ota",
+        config(vec![device("Plug", &tasmota, Vendor::Tasmota)]),
+    )
+    .await;
+
+    assert_eq!(
+        flash(&app, &tasmota, CUSTOM_IMAGE).await,
+        installed("14.6.0", CUSTOM_IMAGE)
+    );
+    assert_eq!(
+        flash(&app, &tasmota, OTHER_IMAGE).await,
+        installed("14.7.0", OTHER_IMAGE)
+    );
+    let restarted = App::boot(app.path.clone()).await;
+    assert_eq!(
+        flash(&restarted, &tasmota, "").await,
+        installed("15.4.0", OWNER_IMAGE)
+    );
+}
+
+#[tokio::test]
+async fn a_url_set_on_the_device_after_a_custom_flash_is_left_alone() {
+    let tasmota = tasmota_with_images().await;
+    let app = App::start(
+        "owner-ota",
+        config(vec![device("Plug", &tasmota, Vendor::Tasmota)]),
+    )
+    .await;
+
+    flash(&app, &tasmota, CUSTOM_IMAGE).await;
+    tasmota.record().ota_url = OWNER_IMAGE.into();
+
+    assert_eq!(
+        flash(&app, &tasmota, "").await,
+        installed("15.4.0", OWNER_IMAGE)
+    );
+}
+
+#[tokio::test]
+async fn unattended_updates_leave_a_custom_image_until_someone_asks() {
+    let feed = httpmock::MockServer::start_async().await;
+    feed.mock_async(|when, then| {
+        when.method(httpmock::Method::GET).path("/latest");
+        then.status(200)
+            .json_body(serde_json::json!({"tag_name": "v15.5.0"}));
+    })
+    .await;
+    let tasmota = tasmota_with_images().await;
+    let mut settings = config(vec![device("Plug", &tasmota, Vendor::Tasmota)]);
+    settings.updates.auto_apply = true;
+    settings.updates.tasmota_release_url = feed.url("/latest");
+    let app = App::start("auto-ota", settings).await;
+    flash(&app, &tasmota, CUSTOM_IMAGE).await;
+
+    updates::check_fleet(&app.state).await;
+    assert_eq!(tasmota.record().version, "14.6.0");
+    assert_eq!(tasmota.record().ota_url, CUSTOM_IMAGE);
+
+    app.post_and_confirm("/updates/apply-all", &[]).await;
+    assert_eq!(tasmota.record().version, "15.5.0");
+    assert_eq!(tasmota.record().ota_url, DEFAULT_OTA);
+}
+
+#[tokio::test]
+async fn a_custom_flash_is_refused_when_the_url_to_put_back_cannot_be_saved() {
+    let tasmota = tasmota_with_images().await;
+    let app = App::start(
+        "unsaved-ota",
+        config(vec![device("Plug", &tasmota, Vendor::Tasmota)]),
+    )
+    .await;
+    // A directory where the config file was makes every save fail.
+    std::fs::remove_file(&app.path).unwrap();
+    std::fs::create_dir(&app.path).unwrap();
+
+    let uri = format!("/device/{}/firmware/update", device_id(&tasmota.host));
+    let (status, body) = app
+        .send(&uri, &[("url", CUSTOM_IMAGE), ("confirmed", "true")])
+        .await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert_eq!(tasmota.record().ota_url, DEFAULT_OTA);
+    std::fs::remove_dir(&app.path).unwrap();
 }

@@ -35,6 +35,7 @@ fn config_with_vendor(host: &str, name: &str, vendor: Vendor) -> Config {
             protected: false,
             group: None,
             vendor,
+            custom_ota: None,
         }],
         ..Config::default()
     }

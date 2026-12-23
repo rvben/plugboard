@@ -105,6 +105,7 @@ async fn check_fleet_reuses_one_connection_across_many_cycles() {
             protected: false,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         updates: UpdatesConfig {
             enabled: true,

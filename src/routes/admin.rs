@@ -31,6 +31,7 @@ use switchkit::guardrail::{self, Hazard};
 
 use crate::error::AppError;
 use crate::ops;
+use crate::ota;
 use crate::state::AppState;
 use crate::views::components::{close_modal, confirm_modal};
 use crate::views::device::admin_result;
@@ -355,7 +356,12 @@ pub async fn firmware_update(
         }
     };
 
-    ops::firmware_update(client.as_ref(), &target, url.as_deref()).await?;
+    match url.as_deref() {
+        Some(url) => ota::flash_url(&state, client.as_ref(), &target, &host, url).await?,
+        None => {
+            ota::flash_default(&state, client.as_ref(), &target, &host, false).await?;
+        }
+    }
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

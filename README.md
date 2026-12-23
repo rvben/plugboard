@@ -215,6 +215,11 @@ authenticating proxy in front of the app.
   Shelly, so the app never shows or guesses at an MQTT connection state.
 - An offline device is shown as offline, its last-known values are not
   reused to fake a live reading.
+- Flashing a custom OTA URL on Tasmota changes the device's `OtaUrl`.
+  plugboard records the earlier one in its config file and puts it back on the
+  next default update you ask for. Automatic updates leave such a device alone,
+  and an `OtaUrl` you set on the device yourself is not touched. A custom
+  flash is refused when the config file cannot be written.
 - Destructive operations (firmware update, config set, console commands
   classified as destructive or unclassifiable) require an explicit
   confirmation before anything reaches the device, using the same shared,

@@ -149,6 +149,7 @@ fn device(name: &str, host: &str, vendor: Vendor) -> DeviceConfig {
         protected: false,
         group: None,
         vendor,
+        custom_ota: None,
     }
 }
 

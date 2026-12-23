@@ -22,6 +22,8 @@ pub struct AppState {
 pub struct Inner {
     pub config: RwLock<Config>,
     pub config_path: PathBuf,
+    /// Held for the duration of each `save_config`.
+    saving: tokio::sync::Mutex<()>,
     pub fleet: RwLock<Fleet>,
     pub tx: broadcast::Sender<()>,
     /// Per-vendor async `switchkit::SmartDevice` client. One instance per
@@ -65,6 +67,7 @@ impl AppState {
                     .expect("build reqwest client"),
                 config: RwLock::new(config),
                 config_path,
+                saving: Default::default(),
                 fleet: RwLock::new(fleet),
                 tx,
                 rate_limiter: RateLimiter::default(),
@@ -117,8 +120,10 @@ impl AppState {
     }
 
     /// Persist the current config off the async runtime (no blocking fs on a worker,
-    /// no lock held across the write).
+    /// no config lock held across the write). Saves run one at a time, so
+    /// concurrent ones cannot interleave in the file or finish out of order.
     pub async fn save_config(&self) -> anyhow::Result<()> {
+        let _saving = self.inner.saving.lock().await;
         let cfg = self.inner.config.read().await.clone();
         let path = self.inner.config_path.clone();
         tokio::task::spawn_blocking(move || cfg.save(&path))

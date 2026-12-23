@@ -46,6 +46,7 @@ fn device(host: &str, name: &str) -> DeviceConfig {
         protected: false,
         group: None,
         vendor: Vendor::Tasmota,
+        custom_ota: None,
     }
 }
 

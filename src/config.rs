@@ -26,6 +26,15 @@ pub struct Config {
     pub updates: UpdatesConfig,
 }
 
+/// The `OtaUrl` changes plugboard made on a Tasmota device (see `crate::ota`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomOta {
+    /// Custom URLs plugboard has pointed the device at since `previous`.
+    pub written: Vec<String>,
+    /// The URL to put back.
+    pub previous: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdatesConfig {
     /// Whether the background update checker runs at all. Checking is
@@ -144,6 +153,10 @@ pub struct DeviceConfig {
     /// wrapper is needed here.
     #[serde(default = "default_vendor")]
     pub vendor: Vendor,
+    /// Set while the device may still point at a custom firmware image.
+    /// Maintained by plugboard; must stay the last field (a TOML table).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_ota: Option<CustomOta>,
 }
 
 fn default_bind() -> SocketAddr {

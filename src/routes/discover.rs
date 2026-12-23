@@ -170,6 +170,7 @@ pub async fn add(
         group: None,
         // The ONLY source for this field: the server-side re-probe above.
         vendor,
+        custom_ota: None,
     };
     {
         let mut cfg = state.inner.config.write().await;

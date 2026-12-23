@@ -6,6 +6,7 @@ pub mod fleet;
 pub mod history;
 pub mod metrics;
 pub mod ops;
+pub mod ota;
 pub mod poller;
 pub mod redact;
 pub mod routes;

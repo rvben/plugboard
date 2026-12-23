@@ -68,6 +68,7 @@ fn config_with(host: &str, protected: bool) -> Config {
             protected,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         ..Config::default()
     }
@@ -87,6 +88,7 @@ fn config_with_many(hosts: &[String]) -> Config {
                 protected: false,
                 group: None,
                 vendor: Vendor::Tasmota,
+                custom_ota: None,
             })
             .collect(),
         ..Config::default()
@@ -662,6 +664,7 @@ async fn toggle_error_response_never_leaks_device_password() {
             protected: false,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         ..Config::default()
     };

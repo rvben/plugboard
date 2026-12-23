@@ -27,6 +27,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use switchkit::Vendor;
 
 use crate::ops;
+use crate::ota;
 use crate::redact::scrub_credentials;
 use crate::state::AppState;
 
@@ -315,7 +316,8 @@ pub async fn check_fleet(state: &AppState) {
 
     // Opt-in auto-apply: install what this check just confirmed, through the
     // SAME observed lifecycle the UI button uses. `apply_available` always
-    // skips `protected` devices on this path - no human confirmed anything.
+    // skips `protected` devices on this path - no human confirmed anything - and
+    // devices running a custom image someone flashed (see `crate::ota`).
     let auto_apply = state.inner.config.read().await.updates.auto_apply;
     if auto_apply {
         let (started, failed) = apply_available(state, false).await;
@@ -374,13 +376,18 @@ pub async fn apply_available(state: &AppState, include_protected: bool) -> (usiz
         set.spawn(async move {
             let _permit = sem.acquire_owned().await.expect("semaphore open");
             let Some(client) = state.client(vendor) else {
-                return (id, false);
+                return (id, Some(false));
             };
             let target = state.target_for(&host).await;
-            match ops::firmware_update(client.as_ref(), &target, None).await {
-                Ok(()) => {
+            let unattended = !include_protected;
+            match ota::flash_default(&state, client.as_ref(), &target, &host, unattended).await {
+                Ok(true) => {
                     mark_applying(&state.inner.updates, &id, Some(target_version), from, now);
-                    (id, true)
+                    (id, Some(true))
+                }
+                Ok(false) => {
+                    tracing::info!(id = %id, "custom firmware left in place");
+                    (id, None)
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -388,7 +395,7 @@ pub async fn apply_available(state: &AppState, include_protected: bool) -> (usiz
                         error = %scrub_credentials(&e.to_string()),
                         "firmware update command failed"
                     );
-                    (id, false)
+                    (id, Some(false))
                 }
             }
         });
@@ -398,8 +405,9 @@ pub async fn apply_available(state: &AppState, include_protected: bool) -> (usiz
     let mut failed = 0usize;
     while let Some(joined) = set.join_next().await {
         match joined {
-            Ok((_, true)) => started += 1,
-            Ok((_, false)) => failed += 1,
+            Ok((_, Some(true))) => started += 1,
+            Ok((_, Some(false))) => failed += 1,
+            Ok((_, None)) => {}
             Err(join_err) => {
                 failed += 1;
                 tracing::warn!(error = %join_err, "firmware update task failed to join");

@@ -143,7 +143,8 @@ async fn tasmota(
             }))
         }
         ("StateText", "") => ok(json!({"StateText1": "OFF", "StateText2": "ON"})),
-        ("OtaUrl", url) if !url.is_empty() => {
+        ("OtaUrl", "") => ok(json!({"OtaUrl": record.ota_url})),
+        ("OtaUrl", url) => {
             record.ota_url = url.into();
             ok(json!({"OtaUrl": url}))
         }

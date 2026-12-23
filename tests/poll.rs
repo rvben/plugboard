@@ -47,6 +47,7 @@ async fn refresh_once_marks_device_reachable_with_status() {
             protected: false,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         ..Config::default()
     };
@@ -90,6 +91,7 @@ async fn refresh_once_clears_stale_status_when_device_goes_offline() {
             protected: false,
             group: None,
             vendor: Vendor::Tasmota,
+            custom_ota: None,
         }],
         ..Config::default()
     };

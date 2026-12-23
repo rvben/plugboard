@@ -211,6 +211,7 @@ mod tests {
             protected: false,
             group: None,
             vendor: Vendor::Shelly,
+            custom_ota: None,
         };
         let dev = DeviceView::from_config(&cfg);
         assert_eq!(dev.vendor, Vendor::Shelly);
