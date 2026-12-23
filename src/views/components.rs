@@ -399,14 +399,28 @@ pub fn close_modal() -> Markup {
 }
 
 /// Out-of-band summary toast for a bulk power action, naming its scope
-/// ("Living room: 2 switched", "3 switched, 1 failed"). No undo: a bulk
+/// ("Living room: 2 switched", "3 switched, 1 failed") and each device where
+/// only some relays switched. No undo: a bulk
 /// action touches every device, so "undo" would itself need to be a
 /// confirmed bulk write; the summary is purely informational.
-pub fn bulk_toast(scope: Option<&str>, switched: usize, failed: usize) -> Markup {
+pub fn bulk_toast(
+    scope: Option<&str>,
+    switched: usize,
+    partly: &[String],
+    failed: usize,
+) -> Markup {
     let mut message = match scope {
         Some(s) => format!("{s}: {switched} switched"),
         None => format!("{switched} switched"),
     };
+    if !partly.is_empty() {
+        let shown = partly[..partly.len().min(4)].join(", ");
+        message.push_str(&format!(", {} partly switched ({shown}", partly.len()));
+        if partly.len() > 4 {
+            message.push_str(&format!(", and {} more", partly.len() - 4));
+        }
+        message.push(')');
+    }
     if failed > 0 {
         message.push_str(&format!(", {failed} failed"));
     }

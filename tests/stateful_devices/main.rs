@@ -354,3 +354,65 @@ async fn firmware_flash_installs_the_image_that_was_asked_for() {
         );
     }
 }
+
+#[tokio::test]
+async fn bulk_power_switches_every_relay_of_every_device() {
+    let tasmota = Fake::tasmota(&[false, false]).await;
+    let shelly = Fake::shelly(&[false, false]).await;
+    let mut guarded = device("Strip", &tasmota, Vendor::Tasmota);
+    guarded.protected = true;
+    let mut grouped = device("Board", &shelly, Vendor::Shelly);
+    grouped.group = Some("Office".into());
+    let app = App::start("bulk-relays", config(vec![guarded, grouped])).await;
+
+    let toast = app
+        .post_and_confirm("/devices/power", &[("action", "on")])
+        .await;
+    assert_eq!(
+        [tasmota.relays(), shelly.relays()],
+        [[true, true], [true, true]]
+    );
+    assert!(toast.contains("<span>2 switched</span>"), "{toast}");
+
+    app.post_and_confirm("/devices/power", &[("action", "off"), ("group", "Office")])
+        .await;
+    assert_eq!(
+        [tasmota.relays(), shelly.relays()],
+        [[true, true], [false, false]]
+    );
+}
+
+#[tokio::test]
+async fn bulk_power_reports_devices_where_only_some_relays_switched() {
+    let tasmota = Fake::tasmota(&[true, true]).await;
+    let shelly = Fake::shelly(&[true, true]).await;
+    let dead = Fake::shelly(&[true]).await;
+    tasmota.record().stuck = Some(0);
+    shelly.record().stuck = Some(1);
+    dead.record().stuck = Some(0);
+    let app = App::start(
+        "bulk-partial",
+        config(vec![
+            device("Strip", &tasmota, Vendor::Tasmota),
+            device("Board", &shelly, Vendor::Shelly),
+            device("Dead", &dead, Vendor::Shelly),
+        ]),
+    )
+    .await;
+
+    let toast = app
+        .post_and_confirm("/devices/power", &[("action", "off")])
+        .await;
+
+    assert_eq!(
+        [tasmota.relays(), shelly.relays(), dead.relays()],
+        [vec![true, false], vec![false, true], vec![true]]
+    );
+    assert!(
+        toast.contains(
+            "<span>0 switched, 2 partly switched (Board 1 of 2 relays, Strip 1 of 2 relays), \
+             1 failed</span>"
+        ),
+        "{toast}"
+    );
+}

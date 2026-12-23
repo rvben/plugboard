@@ -3,7 +3,7 @@ use axum::extract::{Path, State};
 use axum::response::IntoResponse;
 use maud::{Markup, html};
 use serde::Deserialize;
-use switchkit::{PowerAction, Vendor};
+use switchkit::{DeviceTarget, PowerAction, SmartDevice, Vendor};
 
 use crate::auth::Csrf;
 use crate::error::AppError;
@@ -236,6 +236,47 @@ fn bulk_blast_radius(affected: &[&crate::fleet::DeviceView]) -> String {
     detail
 }
 
+/// How far a bulk power command got on one device.
+struct Switched {
+    done: usize,
+    total: usize,
+    /// The last failure; `None` when every relay switched.
+    error: Option<switchkit::Error>,
+}
+
+/// Switch every relay the device reports, carrying on past a refusing one. A
+/// device reporting no relays still gets the unaddressed command, so its own
+/// answer decides the outcome.
+async fn switch_every_relay(
+    client: &dyn SmartDevice,
+    target: &DeviceTarget,
+    action: PowerAction,
+) -> Switched {
+    let channels: Vec<Option<u8>> = match ops::get_status(client, target).await {
+        Ok(status) if status.relays.is_empty() => vec![None],
+        Ok(status) => status.relays.iter().map(|r| Some(r.index)).collect(),
+        Err(e) => {
+            return Switched {
+                done: 0,
+                total: 1,
+                error: Some(e),
+            };
+        }
+    };
+    let mut result = Switched {
+        done: 0,
+        total: channels.len(),
+        error: None,
+    };
+    for channel in channels {
+        match ops::set_power(client, target, channel, action).await {
+            Ok(_) => result.done += 1,
+            Err(e) => result.error = Some(e),
+        }
+    }
+    result
+}
+
 #[derive(Deserialize)]
 pub struct BulkForm {
     /// "on" or "off"; anything else is a 400, never silently ignored.
@@ -250,8 +291,8 @@ pub struct BulkForm {
 /// destructive by nature (it touches the whole fleet), so it ALWAYS confirms:
 /// without `confirmed=true` this returns the unchanged grid plus an OOB confirm
 /// modal and never touches a device. With `confirmed=true` it fans the power
-/// command out to every device with the same bounded `Semaphore` + `JoinSet`
-/// pattern as `poller::refresh_once` (never holding the fleet lock across I/O),
+/// command out to every relay of every device with the same bounded
+/// `Semaphore` + `JoinSet` pattern as `poller::refresh_once` (never holding the fleet lock across I/O),
 /// tracks per-device success/failure for the summary toast, then calls
 /// `poller::refresh_once` so the whole fleet - including any device that just
 /// failed to switch - reflects fresh, honest telemetry rather than a stale or
@@ -316,10 +357,10 @@ pub async fn bulk_power(
         return Ok(html! { (dashboard::grid(&fleet, &series, &upds)) (modal) }.into_response());
     }
 
-    // Snapshot (id, host, vendor) without holding the fleet lock across device
+    // Snapshot (id, name, host, vendor) without holding the fleet lock across device
     // I/O, exactly like `poller::refresh_once`; a group filter narrows the
     // targets to that group's members.
-    let targets: Vec<(String, String, Vendor)> = {
+    let targets: Vec<(String, String, String, Vendor)> = {
         let fleet = state.inner.fleet.read().await;
         fleet
             .devices
@@ -328,14 +369,18 @@ pub async fn bulk_power(
                 Some(g) => d.group.as_deref().map(str::trim) == Some(g),
                 None => true,
             })
-            .map(|d| (d.id.clone(), d.host.clone(), d.vendor))
+            .map(|d| {
+                let name = d.display_name().to_string();
+                (d.id.clone(), name, d.host.clone(), d.vendor)
+            })
             .collect()
     };
 
     let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(poller::MAX_CONCURRENT));
     let mut set = tokio::task::JoinSet::new();
-    for (id, host, vendor) in &targets {
+    for (id, name, host, vendor) in &targets {
         let id = id.clone();
+        let name = name.clone();
         let host = host.clone();
         let vendor = *vendor;
         let state = state.clone();
@@ -345,26 +390,33 @@ pub async fn bulk_power(
             let result = match state.client(vendor) {
                 Some(client) => {
                     let target = state.target_for(&host).await;
-                    ops::set_power(client.as_ref(), &target, None, action).await
+                    switch_every_relay(client.as_ref(), &target, action).await
                 }
                 // No client wired up for this vendor: count it exactly like any
                 // other command failure below, never a panic or a silent skip.
-                None => Err(switchkit::Error::Unsupported {
-                    host: host.clone(),
-                    message: "no client configured for this device's vendor".into(),
-                }),
+                None => Switched {
+                    done: 0,
+                    total: 1,
+                    error: Some(switchkit::Error::Unsupported {
+                        host: host.clone(),
+                        message: "no client configured for this device's vendor".into(),
+                    }),
+                },
             };
-            (id, result)
+            (id, name, result)
         });
     }
 
     let mut switched = 0usize;
     let mut failed = 0usize;
+    let mut partly = Vec::new();
     while let Some(joined) = set.join_next().await {
         match joined {
-            Ok((_id, Ok(_relay))) => switched += 1,
-            Ok((id, Err(e))) => {
-                failed += 1;
+            Ok((id, name, result)) => {
+                let Some(e) = result.error else {
+                    switched += 1;
+                    continue;
+                };
                 // `e` may embed the device's credential-bearing request URL (see
                 // `crate::redact`), so it is scrubbed before being logged.
                 tracing::warn!(
@@ -372,6 +424,11 @@ pub async fn bulk_power(
                     error = %scrub_credentials(&e.to_string()),
                     "bulk power command failed for device"
                 );
+                if result.done == 0 {
+                    failed += 1;
+                } else {
+                    partly.push(format!("{name} {} of {} relays", result.done, result.total));
+                }
             }
             // The task panicked or was cancelled: count it as a failure rather than
             // silently dropping it from the summary.
@@ -381,6 +438,7 @@ pub async fn bulk_power(
             }
         }
     }
+    partly.sort();
 
     // Re-poll the whole fleet so every card - switched, failed, or untouched -
     // reflects fresh status rather than the command's own (unrefreshed) response.
@@ -389,6 +447,6 @@ pub async fn bulk_power(
     let series = history::snapshot(&state.inner.history);
     let upds = crate::updates::snapshot(&state.inner.updates);
     let fleet = state.inner.fleet.read().await;
-    let toast = bulk_toast(group.as_deref(), switched, failed);
+    let toast = bulk_toast(group.as_deref(), switched, &partly, failed);
     Ok(html! { (dashboard::grid(&fleet, &series, &upds)) (close_modal()) (toast) }.into_response())
 }

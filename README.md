@@ -43,8 +43,8 @@ wall-mounted tablet instead of a terminal.
 - **One-click toggle** with a confirmed-state card and an undo toast.
 - **Protected devices** (opt-in per device) require an extra confirmation
   before switching, for anything you don't want a stray tap to flip.
-- **Bulk all-on / all-off**, with a confirmation step and a per-device
-  success/failure summary.
+- **Bulk all-on / all-off** of every relay, with a confirmation step and a
+  summary of the devices that switched, partly switched, or failed.
 - **Per-device detail**: relays, energy (power, voltage, current, today's/total
   kWh), firmware version, and network info.
 - **Per-device admin panel**: console commands, config get/set, firmware

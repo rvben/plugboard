@@ -36,6 +36,8 @@ pub struct Record {
     /// Shelly's newer stable release, when there is one.
     pub stable: Option<String>,
     pub password: Option<String>,
+    /// A relay (0-based) that refuses to be switched.
+    pub stuck: Option<usize>,
     unexpected: Vec<String>,
 }
 
@@ -164,6 +166,9 @@ async fn tasmota(
             let Some(i) = relay.filter(|i| *i < record.relays.len()) else {
                 return refuse(&mut record, cmnd.clone());
             };
+            if record.stuck == Some(i) {
+                return ok(json!({"Command": "Error"}));
+            }
             record.relays[i] = match argument {
                 "ON" => true,
                 "OFF" => false,
@@ -185,6 +190,9 @@ async fn shelly(State(record): State<Arc<Mutex<Record>>>, uri: Uri, body: Bytes)
         .as_u64()
         .map(|id| id as usize)
         .filter(|id| *id < record.relays.len());
+    if uri.path().starts_with("/rpc/Switch.") && relay.is_some() && record.stuck == relay {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
     match (uri.path(), relay) {
         ("/shelly", _) => ok(json!({
             "id": "shellyplus2pm-aabbccddeeff",
