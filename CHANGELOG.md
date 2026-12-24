@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.2.4](https://github.com/rvben/plugboard/compare/v0.2.3...v0.2.4) - 2026-12-24
+
+### Breaking Changes
+
+- return to the earlier OtaUrl after a custom flash ([765fb26](https://github.com/rvben/plugboard/commit/765fb26f0dc2d60e70e6c7888a1f923291d80498))
+
+### Fixed
+
+- **firmware**: flash a custom firmware URL on Shelly devices ([13c293a](https://github.com/rvben/plugboard/commit/13c293a712834dcb9cbbe271e28a688e72e9f00c))
+- refuse a custom firmware URL for Shelly devices ([244cce6](https://github.com/rvben/plugboard/commit/244cce6e900510fe7aba094b15e84b7b31216b07))
+- switch every relay in bulk on/off ([749f3f2](https://github.com/rvben/plugboard/commit/749f3f2e33df35b057ac80d21d61690f33b160da))
+- **deps**: remediate vulnerable dependencies with upd (#2) ([ace4adb](https://github.com/rvben/plugboard/commit/ace4adbc7281c7e85e0794af3a291459a11ad3c7))
+
 ## [0.2.3](https://github.com/rvben/plugboard/compare/v0.2.2...v0.2.3) - 2026-09-28
 
 ### Added
