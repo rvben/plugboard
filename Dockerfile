@@ -38,7 +38,8 @@ WORKDIR /home/plugboard
 # plugboard reads its config via --config (default ./plugboard.toml,
 # containing device hosts/credentials and auth settings). The deploying
 # compose/orchestration is expected to bind-mount a config file to
-# /etc/plugboard/plugboard.toml (read-only). Never bake real config or
+# /etc/plugboard/plugboard.toml, writable by the container's user: the
+# Settings page and custom OTA flashes save to it. Never bake real config or
 # secrets into the image.
 EXPOSE 8088
 ENTRYPOINT ["/usr/local/bin/plugboard"]

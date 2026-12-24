@@ -86,10 +86,18 @@ No image is published to a registry; build it from this repo's `Dockerfile`:
 docker build -t plugboard .
 docker run -d \
   --name plugboard \
+  --user "$(id -u):$(id -g)" \
   -p 8088:8088 \
-  -v /path/to/plugboard.toml:/etc/plugboard/plugboard.toml:ro \
+  -v /path/to/plugboard.toml:/etc/plugboard/plugboard.toml \
   plugboard
 ```
+
+`plugboard` writes to that file: the Settings page saves devices there, and a
+custom OTA flash records the device's earlier `OtaUrl` in it. Create the file
+before the first run (Docker creates a directory for a missing path), and run
+the container as the user who owns it, as `--user` does above. With a file the
+container cannot write, such as a `:ro` mount, monitoring and switching work,
+but changes in Settings cannot be saved and custom OTA flashes are refused.
 
 The image reads its config from `/etc/plugboard/plugboard.toml` (the
 container's default `CMD`) and listens on `8088`, the same default bind port
