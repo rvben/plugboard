@@ -64,12 +64,6 @@ fn require_client(
         .ok_or_else(|| AppError::Internal(format!("no client configured for {host}'s vendor")))
 }
 
-/// Whether the vendor's client flashes the URL it is given. `shelly-core`'s
-/// firmware update drops it.
-pub(crate) fn accepts_firmware_url(vendor: Vendor) -> bool {
-    vendor == Vendor::Tasmota
-}
-
 /// Renders a device operation's raw JSON response, auto-escaped by maud like
 /// every other device-controlled value in this crate (the console/config
 /// response body is attacker-influenced, so it is never rendered raw).
@@ -302,16 +296,6 @@ pub async fn firmware_update(
 ) -> Result<Response, AppError> {
     let confirmed = form.confirmed.as_deref() == Some("true");
     let url = form.url.filter(|u| !u.is_empty());
-    // Refused before the confirmation: a client that ignores the URL would
-    // install the vendor's stable release instead of the image asked for.
-    if url.is_some() {
-        let (_host, _name, vendor) = device_host_and_name(&state, &id).await?;
-        if !accepts_firmware_url(vendor) {
-            return Err(AppError::BadRequest(
-                "A firmware URL is only supported for Tasmota devices.".into(),
-            ));
-        }
-    }
     if !confirmed {
         let hidden: Vec<(&str, &str)> = url.iter().map(|u| ("url", u.as_str())).collect();
         let modal = confirm_modal(
@@ -357,7 +341,9 @@ pub async fn firmware_update(
     };
 
     match url.as_deref() {
-        Some(url) => ota::flash_url(&state, client.as_ref(), &target, &host, url).await?,
+        Some(url) => {
+            ota::flash_url(&state, client.as_ref(), &target, &host, vendor, url).await?;
+        }
         None => {
             ota::flash_default(&state, client.as_ref(), &target, &host, false).await?;
         }

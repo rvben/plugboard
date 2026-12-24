@@ -434,39 +434,36 @@ async fn bulk_power_reports_devices_where_only_some_relays_switched() {
 }
 
 #[tokio::test]
-async fn a_shelly_is_not_offered_and_does_not_accept_a_firmware_url() {
-    const CUSTOM: &str = "http://images.example.com/custom.zip";
+async fn a_custom_flash_on_a_shelly_leaves_later_default_updates_alone() {
+    const CUSTOM: &str = "http://images.example.com/custom.zip?board=a&v=2";
     let shelly = Fake::shelly(&[true]).await;
-    shelly.record().stable = Some("1.5.1".into());
-    let tasmota = Fake::tasmota(&[true]).await;
+    {
+        let mut record = shelly.record();
+        record.stable = Some("1.5.1".into());
+        record.images.insert(CUSTOM.into(), "1.4.9-custom".into());
+    }
     let app = App::start(
         "shelly-url",
-        config(vec![
-            device("Relay", &shelly, Vendor::Shelly),
-            device("Plug", &tasmota, Vendor::Tasmota),
-        ]),
+        config(vec![device("Relay", &shelly, Vendor::Shelly)]),
     )
     .await;
 
     let page = app
         .get(&format!("/device/{}", device_id(&shelly.host)))
         .await;
-    assert!(page.contains("Flash firmware"), "{page}");
-    assert!(!page.contains("OTA URL"), "{page}");
-    let page = app
-        .get(&format!("/device/{}", device_id(&tasmota.host)))
-        .await;
     assert!(page.contains("Flash a specific OTA URL"), "{page}");
 
     let uri = format!("/device/{}/firmware/update", device_id(&shelly.host));
-    for fields in [
-        vec![("url", CUSTOM)],
-        vec![("url", CUSTOM), ("confirmed", "true")],
-    ] {
-        let (status, body) = app.send(&uri, &fields).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    }
-    assert_eq!(shelly.record().version, "1.4.4");
+    app.post_and_confirm(&uri, &[("url", CUSTOM)]).await;
+    assert_eq!(shelly.record().version, "1.4.9-custom");
+    assert!(
+        app.state.inner.config.read().await.devices[0]
+            .custom_ota
+            .is_none()
+    );
+
+    app.post_and_confirm(&uri, &[("url", "")]).await;
+    assert_eq!(shelly.record().version, "1.5.1");
 }
 
 const CUSTOM_IMAGE: &str = "http://images.example.com/custom.bin";

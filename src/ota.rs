@@ -7,22 +7,30 @@
 //! firmware default (`OtaUrl 1`): that would discard a URL the owner configured,
 //! and the default belongs to whichever firmware is running, the custom one
 //! included.
+//!
+//! A Shelly installs from a URL once and does not keep it, so nothing is
+//! recorded for one.
 
-use switchkit::{DeviceTarget, SmartDevice};
+use switchkit::{DeviceTarget, SmartDevice, Vendor};
 
 use crate::config::CustomOta;
 use crate::error::AppError;
 use crate::ops;
 use crate::state::AppState;
 
-/// Flash the image at `url`, first recording the URL it displaces.
+/// Flash the image at `url`. On Tasmota, first record the URL it displaces.
 pub async fn flash_url(
     state: &AppState,
     client: &dyn SmartDevice,
     target: &DeviceTarget,
     host: &str,
+    vendor: Vendor,
     url: &str,
 ) -> Result<(), AppError> {
+    if vendor != Vendor::Tasmota {
+        ops::firmware_update(client, target, Some(url)).await?;
+        return Ok(());
+    }
     let current = device_ota_url(client, target).await?;
     let (mut written, previous) = match record(state, host).await {
         Some(r) if r.written.contains(&current) => (r.written, r.previous),

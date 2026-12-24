@@ -3,7 +3,6 @@ use switchkit::{Capabilities, DeviceSnapshot, Vendor};
 
 use crate::fleet::DeviceView;
 use crate::history::Series;
-use crate::routes::admin::accepts_firmware_url;
 use crate::updates::{Phase, UpdateInfo};
 use crate::views::components::{
     ToggleTarget, na, power_chart, relay_channel_control, relay_control, signal_indicator,
@@ -554,11 +553,9 @@ fn admin_panel(dev: &DeviceView, update: Option<&UpdateInfo>) -> Markup {
                     p.hint { "Updates are discovered automatically; flashing always asks for confirmation." }
                     (update_callout(id, update))
                     form hx-post=(format!("/device/{id}/firmware/update")) hx-target="#update-callout" hx-swap="outerHTML" {
-                        @if accepts_firmware_url(dev.vendor) {
-                            div.field {
-                                label for=(format!("ota-{id}")) { "Flash a specific OTA URL" }
-                                input.mono type="text" id=(format!("ota-{id}")) name="url" placeholder="Device default when empty";
-                            }
+                        div.field {
+                            label for=(format!("ota-{id}")) { "Flash a specific OTA URL" }
+                            input.mono type="text" id=(format!("ota-{id}")) name="url" placeholder="Device default when empty";
                         }
                         button type="submit" class="btn-danger" { "Flash firmware" }
                     }

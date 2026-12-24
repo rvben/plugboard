@@ -229,6 +229,15 @@ async fn shelly(State(record): State<Arc<Mutex<Record>>>, uri: Uri, body: Bytes)
             record.version = record.stable.take().unwrap();
             ok(Value::Null)
         }
+        ("/rpc/Shelly.Update", _)
+            if params["stage"].is_null()
+                && params["url"]
+                    .as_str()
+                    .is_some_and(|url| record.images.contains_key(url)) =>
+        {
+            record.version = record.images[params["url"].as_str().unwrap()].clone();
+            ok(Value::Null)
+        }
         _ => {
             let request = format!("{uri} {params}");
             refuse(&mut record, request)

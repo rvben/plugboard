@@ -48,11 +48,11 @@ wall-mounted tablet instead of a terminal.
 - **Per-device detail**: relays, energy (power, voltage, current, today's/total
   kWh), firmware version, and network info.
 - **Per-device admin panel**: console commands, config get/set, firmware
-  check/update (plus a custom OTA URL on Tasmota), and a config backup download, reusing the same shared,
-  vendor-aware destructive-command guardrails as the CLIs
-  (`switchkit::guardrail`), so a destructive or unclassifiable command always
-  requires an explicit confirmation before it reaches the device, regardless
-  of vendor.
+  check/update (optionally from a custom OTA URL), and a config backup
+  download, reusing the same shared, vendor-aware destructive-command
+  guardrails as the CLIs (`switchkit::guardrail`), so a destructive or
+  unclassifiable command always requires an explicit confirmation before it
+  reaches the device, regardless of vendor.
 - **Network discovery**: scan a CIDR range and add found devices to the
   config from the browser.
 - **Settings**: manage the device list, per-device credentials, and the poll
@@ -93,11 +93,12 @@ docker run -d \
 ```
 
 `plugboard` writes to that file: the Settings page saves devices there, and a
-custom OTA flash records the device's earlier `OtaUrl` in it. Create the file
-before the first run (Docker creates a directory for a missing path), and run
-the container as the user who owns it, as `--user` does above. With a file the
-container cannot write, such as a `:ro` mount, monitoring and switching work,
-but changes in Settings cannot be saved and custom OTA flashes are refused.
+custom OTA flash on Tasmota records the device's earlier `OtaUrl` in it.
+Create the file before the first run (Docker creates a directory for a missing
+path), and run the container as the user who owns it, as `--user` does above.
+With a file the container cannot write, such as a `:ro` mount, monitoring and
+switching work, but changes in Settings cannot be saved and custom OTA flashes
+on Tasmota are refused.
 
 The image reads its config from `/etc/plugboard/plugboard.toml` (the
 container's default `CMD`) and listens on `8088`, the same default bind port
@@ -227,7 +228,8 @@ authenticating proxy in front of the app.
   plugboard records the earlier one in its config file and puts it back on the
   next default update you ask for. Automatic updates leave such a device alone,
   and an `OtaUrl` you set on the device yourself is not touched. A custom
-  flash is refused when the config file cannot be written.
+  flash is refused when the config file cannot be written. A Shelly installs
+  from a custom URL once and does not keep it.
 - Destructive operations (firmware update, config set, console commands
   classified as destructive or unclassifiable) require an explicit
   confirmation before anything reaches the device, using the same shared,
