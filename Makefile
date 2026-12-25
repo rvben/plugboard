@@ -1,4 +1,7 @@
-.PHONY: build release test lint fmt check conformance clean install release-patch release-minor release-major update-deps
+.PHONY: build release test lint fmt check conformance clean install release-patch release-minor release-major update-deps msrv
+
+# Minimum supported Rust version, read from Cargo.toml.
+MSRV := $(shell sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
 
 build:
 	cargo build
@@ -44,3 +47,6 @@ release-major:
 .PHONY: prepare-dependency-ci
 prepare-dependency-ci:
 	cargo install --locked --version 0.9.152 cargo-nextest
+
+msrv:
+	cargo +$(MSRV) check --locked --all-targets
